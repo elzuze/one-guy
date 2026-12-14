@@ -401,6 +401,8 @@
     const tl = tls.get(e.target);
     if (tapado && e.isIntersecting) { espera.add(e.target); return; }
     espera.delete(e.target);
+    // Las tarjetas apiladas entran una sola vez: si se vaciaran al salir, al volver se verían sin foto
+    if (!e.isIntersecting && e.target.closest('.pila')) return;
     // La salida va más rápida que la entrada
     e.isIntersecting ? tl.timeScale(RITMO).play() : tl.timeScale(1.5).reverse();
   }), { rootMargin: '-6% 0px -10% 0px' });

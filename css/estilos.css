@@ -279,17 +279,17 @@ html[data-tema='negro'] .boton { background: var(--rojo); }
 .cabeza p { font-size: clamp(20px, 1.8vw, 28px); font-weight: 500; }
 .pila { overflow-x: clip; padding-bottom: 12vh; }
 .burger { position: sticky; top: 0; height: 100svh; display: grid; place-items: center; padding: 64px 16px 88px; }
-.burger article { position: relative; width: min(1180px, 88vw); height: min(680px, 100%); display: grid; grid-template-columns: 1fr 1fr; border-radius: 25px; background: var(--rojo); color: var(--blanco); rotate: -2deg; }
-.burger:nth-child(2) article { rotate: 2.2deg; background: var(--granate); }
+.burger article { position: relative; width: min(1180px, 88vw); height: min(680px, 100%); display: grid; grid-template-columns: 1fr 1fr; border-radius: 25px; background: var(--granate); color: var(--blanco); rotate: -2deg; }
+.burger:nth-child(2) article { rotate: 2.2deg; background: var(--rojo); }
 .burger:nth-child(3) article { rotate: -1.2deg; }
-.burger-arte { position: relative; min-height: 0; overflow: hidden; border-radius: 25px 0 0 25px; }
+.burger-arte { position: relative; min-height: 0; overflow: hidden; background: var(--negro); border-radius: 25px 0 0 25px; }
 .burger-arte img { position: absolute; inset: 0; border-radius: 0; }
 .burger-txt { display: grid; align-content: center; gap: 26px; padding: clamp(24px, 4vw, 64px); }
 .burger h3 { font-size: clamp(40px, 5.4vw, 84px); line-height: .9; letter-spacing: -.035em; }
 .burger-txt > p { max-width: 36ch; }
 .vale { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-weight: 500; }
 .vale .odo { color: inherit; font-size: clamp(36px, 4vw, 60px); }
-.sello { position: absolute; z-index: 3; left: calc(50% - 74px); top: -26px; rotate: 12deg; }
+.sello { position: absolute; z-index: 3; left: calc(50% - 74px); top: 18px; rotate: 12deg; }
 .sello > span { display: grid; place-content: center; width: 148px; height: 148px; padding: 0 16px; text-align: center; font: 900 23px/.95 var(--font-titulo); letter-spacing: -.02em; color: var(--rojo); background: var(--blanco); clip-path: polygon(50% 0, 58.5% 8.4%, 69.1% 3.8%, 74% 14.2%, 85.4% 14.6%, 85.8% 26%, 96.2% 30.9%, 91.6% 41.5%, 100% 50%, 91.6% 58.5%, 96.2% 69.1%, 85.8% 74%, 85.4% 85.4%, 74% 85.8%, 69.1% 96.2%, 58.5% 91.6%, 50% 100%, 41.5% 91.6%, 30.9% 96.2%, 26% 85.8%, 14.6% 85.4%, 14.2% 74%, 3.8% 69.1%, 8.4% 58.5%, 0 50%, 8.4% 41.5%, 3.8% 30.9%, 14.2% 26%, 14.6% 14.6%, 26% 14.2%, 30.9% 3.8%, 41.5% 8.4%); }
 .burger:nth-child(2) .sello { rotate: -10deg; }
 
