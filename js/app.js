@@ -176,11 +176,11 @@
     im.alt = foto.alt;
     // En la carta la hamburguesa está a la derecha de la foto
     if (!b.dataset.hd && b.closest('#carta')) im.style.objectPosition = '74% 50%';
-    im.style.setProperty('--zoom', b.dataset.hd ? 2.3 : b.closest('#salsas') ? 1.4 : 1.8);
+    im.style.setProperty('--zoom', b.dataset.hd ? 2.3 : 1.8);
     return el;
   }
   function escribir(b) {
-    const caja = b.closest('li'), precio = $('.odo', caja), picante = $('.aji', caja), salsa = b.closest('#salsas');
+    const caja = b.closest('li'), precio = $('.odo', caja), picante = $('.aji', caja);
     $('#detalle-n').textContent = $('h3, h4', caja).textContent;
     dP.textContent = precio ? ($('.solo-lector', precio) || precio).textContent : '';
     dP.parentNode.hidden = !precio;
@@ -188,7 +188,7 @@
     $('.detalle-nota').textContent = b.dataset.nota;
     $('.detalle-aji').replaceChildren(...(picante ? [picante.cloneNode(true)] : []));
     $('.detalle-d').textContent = b.dataset.d;
-    $('.detalle-lleva h3').textContent = salsa ? 'Pruébala en' : b.closest('.riel') ? 'Incluye' : 'Lleva';
+    $('.detalle-lleva h3').textContent = b.closest('.riel') ? 'Incluye' : 'Lleva';
     $('.detalle-lleva ul').replaceChildren(...b.dataset.l.split('|').map((t) => Object.assign(document.createElement('li'), { textContent: t })));
     $('.detalle-c').textContent = `${actual + 1} / ${grupo.length}`;
     dTxt.scrollTop = 0;

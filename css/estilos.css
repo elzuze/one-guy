@@ -345,7 +345,7 @@ html[data-tema='rojo'] .aji .on { fill: var(--blanco); }
 
 /* Salsas */
 .salsas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(20px, 3vw, 50px); }
-.salsa-f { aspect-ratio: 1; border-radius: 20px; overflow: hidden; margin-bottom: 18px; }
+.salsas svg { display: block; width: 100%; max-width: 270px; margin-bottom: 20px; }
 .salsas p { margin-top: 8px; max-width: 28ch; }
 
 /* Combos */
@@ -387,7 +387,9 @@ blockquote footer { margin-top: 20px; color: inherit; }
 .creditos a { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Cada imperdible se queda quieto un rato antes de que llegue el siguiente */
-.burger:not(:last-child) { margin-bottom: 75svh; }
+.burger + .burger { margin-top: 75svh; }
+/* Y la última también: este espacio pasa por detrás de las tarjetas */
+.pila::after { content: ''; display: block; height: 60svh; }
 
 /* Fotos que se abren en detalle */
 .lupa { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; cursor: zoom-in; }
@@ -473,8 +475,8 @@ blockquote footer { margin-top: 20px; color: inherit; }
 .quieto .promos-pin { position: static; height: auto; }
 .quieto .riel { width: auto; flex-wrap: wrap; }
 @media (max-width: 800px) {
-  .burger:not(:last-child) { margin-bottom: 55svh; }
-  .salsa-f { border-radius: 14px; margin-bottom: 12px; }
+  .burger + .burger { margin-top: 55svh; }
+  .pila::after { height: 45svh; }
   .lupa-i { right: 8px; bottom: 8px; }
   html.con-detalle body { background: var(--rojo); }
   .detalle-caja { width: 100vw; height: 100dvh; border-radius: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.25fr) 88px; }
@@ -488,4 +490,5 @@ blockquote footer { margin-top: 20px; color: inherit; }
   .detalle-c { top: auto; bottom: 26px; left: 50%; translate: -50% 0; background: none; font-size: 17px; }
   .detalle-b { --lado: 20px; top: auto; bottom: 14px; width: 60px; height: 60px; background: var(--negro); }
 }
-.quieto .burger:not(:last-child) { margin-bottom: 0; }
+.quieto .burger + .burger { margin-top: 0; }
+.quieto .pila::after { display: none; }
