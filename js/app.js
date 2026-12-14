@@ -155,34 +155,91 @@
   });
 
   /* ---------- Detalle: la foto en grande, con zoom que sigue al cursor o al dedo ---------- */
-  const det = $('.detalle'), dFoto = $('.detalle-foto'), dImg = $('img', dFoto);
-  const tactil = matchMedia('(hover: none)').matches;
-  let grupo = [], actual = 0;
-  $('.detalle-pista').textContent = tactil ? 'Toca y arrastra para acercar' : 'Pasa el cursor para acercar';
-  function mostrar(i) {
-    actual = (i + grupo.length) % grupo.length;
-    const b = grupo[actual], caja = b.closest('li'), foto = $('img', b), precio = $('.odo', caja), picante = $('.aji', caja);
-    dFoto.classList.remove('cerca');
-    dImg.src = b.dataset.hd || foto.currentSrc || foto.src;
-    dImg.alt = foto.alt;
-    dFoto.style.setProperty('--zoom', b.dataset.hd ? 2.3 : b.closest('#salsas') ? 1.4 : 1.8);
-    $('#detalle-n').textContent = $('h3, h4', caja).textContent;
-    $('.detalle-d').textContent = ($(':scope > p', caja) || $('p', caja)).textContent;
-    $('.detalle-p').textContent = precio ? ($('.solo-lector', precio) || precio).textContent : '';
-    $('.detalle-aji').replaceChildren(...(picante ? [picante.cloneNode(true)] : []));
-    if (!quieto) gsap.fromTo([dImg.parentNode, ...$('.detalle-txt').children], { autoAlpha: 0 }, { autoAlpha: 1, duration: .7, stagger: .05, ease: 'power2.out' });
+  const det = $('.detalle'), dCaja = $('.detalle-caja'), dFoto = $('.detalle-foto'), dTxt = $('.detalle-txt'), dP = $('.detalle-p');
+  let grupo = [], actual = 0, lam = null, dImg = null, pasoTl = null, textoTl = null;
+  $('.detalle-pista').textContent = matchMedia('(hover: none)').matches ? 'Toca y arrastra para acercar' : 'Pasa el cursor para acercar';
+  // Cada foto va en su propia lámina, para que una empuje a la otra
+  function lamina(b) {
+    const foto = $('img', b), el = document.createElement('div');
+    el.className = 'detalle-lam';
+    el.innerHTML = '<div><img draggable="false"></div>';
+    const im = $('img', el);
+    im.src = b.dataset.hd || foto.currentSrc || foto.src;
+    im.alt = foto.alt;
+    // En la carta la hamburguesa está a la derecha de la foto
+    if (!b.dataset.hd && b.closest('#carta')) im.style.objectPosition = '74% 50%';
+    im.style.setProperty('--zoom', b.dataset.hd ? 2.3 : b.closest('#salsas') ? 1.4 : 1.8);
+    return el;
   }
-  $$('[data-detalle]').forEach((b) => b.addEventListener('click', () => {
+  function escribir(b) {
+    const caja = b.closest('li'), precio = $('.odo', caja), picante = $('.aji', caja), salsa = b.closest('#salsas');
+    $('#detalle-n').textContent = $('h3, h4', caja).textContent;
+    dP.textContent = precio ? ($('.solo-lector', precio) || precio).textContent : '';
+    dP.parentNode.hidden = !precio;
+    if (precio && !quieto) armarOdo(dP);
+    $('.detalle-nota').textContent = b.dataset.nota;
+    $('.detalle-aji').replaceChildren(...(picante ? [picante.cloneNode(true)] : []));
+    $('.detalle-d').textContent = b.dataset.d;
+    $('.detalle-lleva h3').textContent = salsa ? 'Pruébala en' : b.closest('.riel') ? 'Incluye' : 'Lleva';
+    $('.detalle-lleva ul').replaceChildren(...b.dataset.l.split('|').map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+    $('.detalle-c').textContent = `${actual + 1} / ${grupo.length}`;
+    dTxt.scrollTop = 0;
+  }
+  // Los textos suben de a uno y el precio rueda hasta su número
+  const entraTexto = (tl, t, x = 0) => {
+    tl.fromTo(dTxt.children, { x, y: x ? 0 : 46, autoAlpha: 0 }, { x: 0, y: 0, autoAlpha: 1, duration: .95, stagger: .07, ease: 'expo.out' }, t)
+      .fromTo('.detalle-lleva li', { scale: .7, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: .6, stagger: .05, ease: 'back.out(1.6)' }, t + .35);
+    if (!dP.parentNode.hidden) tl.add(girar(dP).timeScale(.8), t + .12);
+  };
+  // Si hay un cambio a medias lo termina: primero la foto, que es la que lanza el texto
+  const acabar = () => { if (pasoTl) pasoTl.progress(1); if (textoTl) textoTl.progress(1); };
+  function abrirDetalle(b) {
     grupo = $$('[data-detalle]', b.closest('ul, ol'));
+    actual = grupo.indexOf(b);
+    acabar();
+    $$('.detalle-lam', dFoto).forEach((l) => l.remove());
+    lam = lamina(b); dImg = $('img', lam);
+    dFoto.prepend(lam);
+    escribir(b);
     det.showModal();
-    mostrar(grupo.indexOf(b));
     if (lenis) lenis.stop();
-  }));
-  $$('[data-paso]').forEach((b) => b.addEventListener('click', () => mostrar(actual + +b.dataset.paso)));
+    if (quieto) return;
+    pasoTl = gsap.timeline()
+      .fromTo(dCaja, { y: 90, scale: .93, autoAlpha: 0 }, { y: 0, scale: 1, autoAlpha: 1, duration: .95, ease: 'expo.out', clearProps: 'transform' })
+      .fromTo(lam.firstChild, { scale: 1.35 }, { scale: 1, duration: 1.7, ease: 'expo.out' }, 0)
+      .fromTo('.detalle-b', { scale: 0 }, { scale: 1, duration: .75, stagger: .08, ease: 'back.out(1.8)', clearProps: 'transform' }, .45);
+    entraTexto(pasoTl, .25);
+  }
+  async function pasar(dir) {
+    acabar();
+    actual = (actual + dir + grupo.length) % grupo.length;
+    const b = grupo[actual], sale = lam, entra = lamina(b);
+    lam = entra; dImg = $('img', entra);
+    // Espera a que la foto esté lista, para que no entre en blanco
+    await Promise.race([dImg.decode().catch(() => {}), new Promise((r) => setTimeout(r, 700))]);
+    // Otro clic, o cerrar, mientras cargaba: manda el último
+    if (lam !== entra || !det.open) return;
+    const viejas = $$('.detalle-lam', dFoto);
+    viejas[viejas.length - 1].after(entra);
+    const limpiar = () => viejas.forEach((l) => l.remove());
+    if (quieto || !sale) { limpiar(); escribir(b); return; }
+    gsap.fromTo($(dir > 0 ? '.detalle-sig svg' : '.detalle-ant svg'), { x: 0 }, { keyframes: [{ x: dir * 12, duration: .16, ease: 'power2.out' }, { x: 0, duration: .6, ease: 'elastic.out(1, .5)' }] });
+    // La foto nueva empuja a la anterior; el texto sale hacia el mismo lado y entra por el otro
+    pasoTl = gsap.timeline({ defaults: { ease: 'power3.inOut', duration: .95 } })
+      .fromTo(entra, { xPercent: dir * 100 }, { xPercent: 0 }, 0)
+      .fromTo(entra.firstChild, { xPercent: dir * -55, scale: 1.2 }, { xPercent: 0, scale: 1 }, 0)
+      .to(viejas, { xPercent: dir * -45 }, 0)
+      .to(dTxt.children, { x: dir * -50, autoAlpha: 0, duration: .32, stagger: .025, ease: 'power2.in' }, 0)
+      // El texto nuevo entra mientras la foto termina de llegar
+      .add(() => { escribir(b); textoTl = gsap.timeline(); entraTexto(textoTl, 0, dir * 60); }, .46)
+      .add(limpiar, .96);
+  }
+  $$('[data-detalle]').forEach((b) => b.addEventListener('click', () => abrirDetalle(b)));
+  $$('[data-paso]').forEach((b) => b.addEventListener('click', () => pasar(+b.dataset.paso)));
   $('.detalle-x').addEventListener('click', () => det.close());
   det.addEventListener('click', (e) => { if (e.target === det) det.close(); });
   det.addEventListener('close', () => { if (lenis) lenis.start(); });
-  det.addEventListener('keydown', (e) => { if (/^Arrow(Left|Right)$/.test(e.key)) mostrar(actual + (e.key === 'ArrowRight' ? 1 : -1)); });
+  det.addEventListener('keydown', (e) => { if (/^Arrow(Left|Right)$/.test(e.key)) pasar(e.key === 'ArrowRight' ? 1 : -1); });
   const acercar = (e) => {
     const r = dFoto.getBoundingClientRect(), f = (v) => Math.max(0, Math.min(1, v)) * 100;
     dImg.style.transformOrigin = `${f((e.clientX - r.left) / r.width)}% ${f((e.clientY - r.top) / r.height)}%`;
@@ -194,64 +251,68 @@
     if (t === 'pointerleave' || e.pointerType !== 'mouse') dFoto.classList.remove('cerca');
   }));
 
-  /* ---------- Queso derretido (el dibujo está en queso.js) ---------- */
+  /* ---------- Queso derretido ---------- */
   const tls = new Map(), espera = new Set();
   let derritiendo = false, tapado = false;
-  const queso = $('.queso'), pintarQueso = quieto ? null : window.Queso(queso);
-  const azar = gsap.utils.random;
-  function gotear(w) {
-    const n = Math.min(pintarQueso.max, Math.max(5, Math.round(w / 118)));
-    return Array.from({ length: n }, (_, i) => ({
-      x: (i + .5 + azar(-.34, .34)) * w / n,
-      r: azar(15, w < 700 ? 27 : 38),
-      largo: azar(.12, .46),
-      antes: azar(0, .2)
-    }));
+  const queso = $('.queso'), qA = $('.queso-a'), qB = $('.queso-b'), qC = $('.queso-c');
+  function gotas(w) {
+    const n = Math.max(5, Math.round(w / (w < 700 ? 74 : 128))), pts = [];
+    const az = gsap.utils.random;
+    for (let i = 0; i <= n * 2; i++) {
+      const punta = i % 2 === 1;
+      const x = i === 0 ? -20 : i === n * 2 ? w + 20 : (i + az(-.28, .28)) * w / (n * 2);
+      // Las puntas bajan primero y arrastran al resto
+      pts.push({ x, punta, d: punta ? az(0, .24) : az(.22, .38) });
+    }
+    return pts;
   }
+  const borde = (pts, y) => pts.map((p, i) => {
+    if (!i) return `L${p.x} ${y(p)}`;
+    const a = pts[i - 1], dx = (p.x - a.x) * .72;
+    return `C${a.x + dx} ${y(a)} ${p.x - dx} ${y(p)} ${p.x} ${y(p)}`;
+  }).join('');
   function derretir(cambio, lento) {
-    if (!pintarQueso) { cambio(); return; }
+    if (quieto) { cambio(); return; }
     derritiendo = true;
     if (lenis) lenis.stop();
-    const w = innerWidth, h = innerHeight, k = lento ? 1 : .72, t = { v: 0 };
-    let g = gotear(w);
-    const cubico = (u) => u * u * (3 - 2 * u);
-    // Primero asoman las gotas y se estiran por su peso; la lámina baja detrás y las alcanza
-    const cae = () => {
-      const v = t.v, borde = -110 + (h + 260) * (.16 * cubico(Math.min(1, v * 2.2)) + .84 * Math.pow(v, 2.7));
-      pintarQueso({
-        borde, sentido: 1, flujo: borde * .8,
-        gotas: g.map((p) => {
-          const u = Math.max(0, (v - p.antes) / (1 - p.antes));
-          return { x: p.x, r: p.r, y: borde + h * p.largo * 1.25 * Math.sin(Math.min(1, u * 1.5) * Math.PI / 2) };
-        })
-      });
+    const w = innerWidth, h = innerHeight, k = lento ? 1 : .68, t = { v: 0 };
+    let pts = gotas(w);
+    // Se asoma apenas se aprieta, se estira lento y después cae de golpe
+    const baja = (p, v) => {
+      const u = Math.max(0, (v - p.d) / (1 - p.d));
+      return (.3 * u + .7 * Math.pow(u, 2.5)) * (h + 130) - 26;
     };
-    // Al irse, deja hebras pegadas arriba que se adelgazan hasta soltarse
+    const brillo = (y, dir) => pts.filter((p) => p.punta).map((p, i) => {
+      const largo = 26 + (i * 37) % 48, x = p.x - Math.min(16, w / pts.length * .22), b = y(p) + dir * 34;
+      return `M${x} ${b}V${b + dir * largo}`;
+    }).join('');
+    const cae = () => {
+      const y = (p) => baja(p, t.v), grueso = Math.min(1, t.v * 4) * 20;
+      qA.setAttribute('d', `M-20 -80${borde(pts, y)}L${w + 20} -80Z`);
+      qB.setAttribute('d', `M-20 -80${borde(pts, (p) => y(p) + grueso)}L${w + 20} -80Z`);
+      qC.setAttribute('d', brillo(y, -1));
+    };
     const seVa = () => {
-      const v = t.v, borde = -70 + (h + 260) * (.22 * v + .78 * Math.pow(v, 2.1));
-      pintarQueso({
-        borde, sentido: -1, flujo: h + borde * .9,
-        gotas: g.map((p) => {
-          const u = Math.max(0, (v - .16 - p.antes) / .62);
-          return { x: p.x, r: p.r * Math.max(.12, 1 - v * .95), y: Math.min(borde, -90 + (borde + 90) * Math.pow(Math.min(1, u), 1.7)) };
-        })
-      });
+      const y = (p) => baja(p, t.v) - 10;
+      qA.setAttribute('d', `M-20 ${h + 200}${borde(pts, y)}L${w + 20} ${h + 200}Z`);
+      qB.setAttribute('d', `M-20 ${h + 200}${borde(pts, (p) => y(p) - 20)}L${w + 20} ${h + 200}Z`);
+      qC.setAttribute('d', brillo(y, 1));
     };
     cae();
     queso.classList.add('on');
     gsap.timeline({ onComplete: () => { queso.classList.remove('on'); derritiendo = false; } })
-      .to(t, { v: 1, duration: 2.7 * k, ease: 'none', onUpdate: cae })
+      .to(t, { v: 1, duration: 2.3 * k, ease: 'none', onUpdate: cae })
       .add(() => {
         tapado = true;
         // El fondo cambia de golpe mientras el queso lo tapa
         raiz.classList.add('sin-paso');
         cambio();
-        g = gotear(w);
+        pts = gotas(w);
         t.v = 0;
         seVa();
       })
-      .to({}, { duration: .2 })
-      .add(() => gsap.to(t, { v: 1, duration: 2.5 * k, ease: 'none', onUpdate: seVa }))
+      .to({}, { duration: .12 })
+      .add(() => gsap.to(t, { v: 1, duration: 2 * k, ease: 'none', onUpdate: seVa }))
       .add(() => {
         // Lo de abajo entra en escena recién cuando el queso empieza a soltarlo
         tapado = false;
@@ -259,8 +320,8 @@
         espera.forEach((el) => tls.get(el).timeScale(RITMO).play());
         espera.clear();
         if (lenis) lenis.start();
-      }, `+=${1.1 * k}`)
-      .to({}, { duration: 1.5 * k });
+      }, `+=${.9 * k}`)
+      .to({}, { duration: 1.15 * k });
   }
 
   if (quieto) {
@@ -367,29 +428,29 @@
     trazar();
     ScrollTrigger.addEventListener('refreshInit', trazar);
 
-    const FIN = 15.6;
+    const FIN = 17;
     gsap.set(w2, { yPercent: 165, rotation: 5 });
     const tl = gsap.timeline({ defaults: { ease: 'none' } })
-      .fromTo('.mani-cuadro', { scale: 0, borderRadius: 60 }, { scale: 1, borderRadius: 0, duration: 2.6, ease: 'sine.inOut' }, 0)
-      .fromTo(w1, { yPercent: 165, rotation: 5 }, { yPercent: 0, rotation: 0, duration: 1.4, stagger: .35, ease: 'power2.out' }, 2)
-      .to(w1, { yPercent: -175, duration: 1.2, stagger: .25, ease: 'sine.in' }, 4.8)
-      // La salsa avanza a velocidad constante, con grosor parejo, y recién al final se ensancha
-      .fromTo(s, { strokeDashoffset: 1020 }, { strokeDashoffset: 0, duration: 7 }, 5.4)
-      .fromTo(s, { '--g': .5 }, { '--g': 1.08, duration: 2.8, ease: 'sine.inOut', immediateRender: false }, 12.4)
-      .to('.mani-cuadro', { backgroundColor: '#e1141c', duration: 1 }, 14.4)
+      .fromTo('.mani-cuadro', { scale: 0, borderRadius: 60 }, { scale: 1, borderRadius: 0, duration: 2, ease: 'sine.inOut' }, 0)
+      .fromTo(w1, { yPercent: 165, rotation: 5 }, { yPercent: 0, rotation: 0, duration: 1.2, stagger: .3, ease: 'power2.out' }, 1.3)
+      .to(w1, { yPercent: -175, duration: 1.2, stagger: .25, ease: 'sine.in' }, 4.3)
+      // La salsa entra mientras las palabras se van, avanza lento y parejo, y recién al final se ensancha
+      .fromTo(s, { strokeDashoffset: 1000 }, { strokeDashoffset: 0, duration: 11.4 }, 3.4)
+      .fromTo(s, { '--g': .5 }, { '--g': 1.08, duration: 2.8, ease: 'sine.inOut', immediateRender: false }, 13.8)
+      .to('.mani-cuadro', { backgroundColor: '#e1141c', duration: 1 }, 15.7)
       .to(w2, { yPercent: 0, rotation: 0, duration: 1.4, stagger: .35, ease: 'power2.out' }, FIN)
       .to({}, { duration: 1.6 });
     const color = () => {
       const r = sec.getBoundingClientRect(), m = innerHeight / 2;
       if (r.top < m && r.bottom > m) {
         tema('rojo');
-        const t = tl.time(), oscuro = t > 2.2 && t < 12.2;
+        const t = tl.time(), oscuro = t > 1.7 && t < 13.6;
         raiz.classList.toggle('sobre-negro', oscuro);
       }
       gsap.set('.mani-salsa, .mani-cuadro', { autoAlpha: tl.time() > FIN + .4 ? 0 : 1 });
     };
     tl.eventCallback('onUpdate', color);
-    ScrollTrigger.create({ trigger: sec, start: 'top top', end: 'bottom bottom', scrub: 1.2, animation: tl });
+    ScrollTrigger.create({ trigger: sec, start: 'top top', end: 'bottom bottom', scrub: .7, animation: tl });
     ScrollTrigger.create({ trigger: sec, start: 'top 50%', end: 'bottom 50%', onToggle: (st) => { if (st.isActive && enCasa()) { rotular(''); color(); } else raiz.classList.remove('sobre-negro'); } });
   }
 
