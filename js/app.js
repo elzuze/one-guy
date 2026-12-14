@@ -27,7 +27,14 @@
 
   /* ---------- Colores por sección y rótulo ---------- */
   const rotulo = $('.rotulo'), rotIn = $('.rotulo-in');
-  const tema = (t) => { if (raiz.dataset.tema !== t) raiz.dataset.tema = t; };
+  // La barra del navegador del celular lleva el mismo color que lo que se está viendo
+  const barraNav = $('meta[name="theme-color"]');
+  const colorear = () => {
+    const negro = raiz.dataset.tema === 'negro' || ['mani-negro', 'con-detalle', 'menu-on'].some((c) => raiz.classList.contains(c));
+    const color = negro ? '#120d0c' : '#e1141c';
+    if (barraNav.content !== color) barraNav.content = color;
+  };
+  const tema = (t) => { if (raiz.dataset.tema !== t) raiz.dataset.tema = t; colorear(); };
   function rotular(txt, id) {
     $$('.menu li a').forEach((a) => a.classList.toggle('actual', a.hash === '#' + id));
     rotulo.classList.toggle('off', !txt);
@@ -56,6 +63,7 @@
   $$('.menu li a').forEach((a, i) => a.style.setProperty('--i', i));
   function abrir(si) {
     raiz.classList.toggle('menu-on', si);
+    colorear();
     menu.inert = !si;
     $('main').inert = $('footer').inert = si;
     btn.setAttribute('aria-expanded', si);
@@ -108,7 +116,7 @@
     if (entra) {
       vuelta = raiz.classList.contains('listo') ? scrollY : null;
       raiz.classList.add('en-carta');
-      raiz.classList.remove('sobre-negro');
+      raiz.classList.remove('sobre-negro', 'mani-negro');
       carta.hidden = false;
       temasCarta = platos.map((s) => ScrollTrigger.create({
         trigger: s, start: 'top 50%', end: 'bottom 50%',
@@ -156,7 +164,7 @@
 
   /* ---------- Detalle: la foto en grande, con zoom que sigue al cursor o al dedo ---------- */
   const det = $('.detalle'), dCaja = $('.detalle-caja'), dFoto = $('.detalle-foto'), dTxt = $('.detalle-txt'), dP = $('.detalle-p');
-  let grupo = [], actual = 0, lam = null, dImg = null, pasoTl = null, textoTl = null;
+  let grupo = [], actual = 0, lam = null, dImg = null, pasoTl = null, textoTl = null, cerrando = false;
   $('.detalle-pista').textContent = matchMedia('(hover: none)').matches ? 'Toca y arrastra para acercar' : 'Pasa el cursor para acercar';
   // Cada foto va en su propia lámina, para que una empuje a la otra
   function lamina(b) {
@@ -187,12 +195,31 @@
   }
   // Los textos suben de a uno y el precio rueda hasta su número
   const entraTexto = (tl, t, x = 0) => {
-    tl.fromTo(dTxt.children, { x, y: x ? 0 : 46, autoAlpha: 0 }, { x: 0, y: 0, autoAlpha: 1, duration: .95, stagger: .07, ease: 'expo.out' }, t)
-      .fromTo('.detalle-lleva li', { scale: .7, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: .6, stagger: .05, ease: 'back.out(1.6)' }, t + .35);
-    if (!dP.parentNode.hidden) tl.add(girar(dP).timeScale(.8), t + .12);
+    tl.fromTo(dTxt.children, { x, y: x ? 0 : 46, autoAlpha: 0 }, { x: 0, y: 0, autoAlpha: 1, duration: 1.4, stagger: .11, ease: 'expo.out' }, t)
+      .fromTo('.detalle-lleva li', { scale: .7, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: .8, stagger: .08, ease: 'back.out(1.4)' }, t + .55);
+    if (!dP.parentNode.hidden) tl.add(girar(dP).timeScale(.62), t + .2);
   };
   // Si hay un cambio a medias lo termina: primero la foto, que es la que lanza el texto
   const acabar = () => { if (pasoTl) pasoTl.progress(1); if (textoTl) textoTl.progress(1); };
+  // Dónde está la foto tocada, respecto al centro de la pantalla: de ahí sale el plato y ahí vuelve
+  function origen(b) {
+    const r = b.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return { x: 0, y: innerHeight * .3, scale: .8 };
+    return { x: r.left + r.width / 2 - innerWidth / 2, y: r.top + r.height / 2 - innerHeight / 2, scale: Math.max(.2, r.width / dCaja.offsetWidth) };
+  }
+  function cerrarDetalle() {
+    if (cerrando || !det.open) return;
+    if (quieto) { det.close(); return; }
+    acabar();
+    cerrando = true;
+    dFoto.classList.remove('cerca');
+    pasoTl = gsap.timeline({ onComplete: () => det.close() })
+      .to('.detalle-b', { scale: 0, duration: .45, stagger: .06, ease: 'back.in(1.6)' }, 0)
+      .to(dTxt.children, { y: 26, autoAlpha: 0, duration: .45, stagger: { each: .05, from: 'end' }, ease: 'power2.in' }, 0)
+      .to(dCaja, { ...origen(grupo[actual]), duration: 1.15, ease: 'power3.inOut' }, .25)
+      .to(dCaja, { autoAlpha: 0, duration: .4, ease: 'power1.in' }, 1)
+      .to('.detalle-velo', { autoAlpha: 0, duration: .85, ease: 'power1.inOut' }, .55);
+  }
   function abrirDetalle(b) {
     grupo = $$('[data-detalle]', b.closest('ul, ol'));
     actual = grupo.indexOf(b);
@@ -202,15 +229,20 @@
     dFoto.prepend(lam);
     escribir(b);
     det.showModal();
+    raiz.classList.add('con-detalle');
+    colorear();
     if (lenis) lenis.stop();
     if (quieto) return;
     pasoTl = gsap.timeline()
-      .fromTo(dCaja, { y: 90, scale: .93, autoAlpha: 0 }, { y: 0, scale: 1, autoAlpha: 1, duration: .95, ease: 'expo.out', clearProps: 'transform' })
-      .fromTo(lam.firstChild, { scale: 1.35 }, { scale: 1, duration: 1.7, ease: 'expo.out' }, 0)
-      .fromTo('.detalle-b', { scale: 0 }, { scale: 1, duration: .75, stagger: .08, ease: 'back.out(1.8)', clearProps: 'transform' }, .45);
-    entraTexto(pasoTl, .25);
+      .fromTo('.detalle-velo', { autoAlpha: 0 }, { autoAlpha: 1, duration: 1, ease: 'power1.out' })
+      .fromTo(dCaja, origen(b), { x: 0, y: 0, scale: 1, duration: 1.5, ease: 'power3.inOut', clearProps: 'transform' }, 0)
+      .fromTo(dCaja, { autoAlpha: 0 }, { autoAlpha: 1, duration: .45, ease: 'power1.out' }, 0)
+      .fromTo(lam.firstChild, { scale: 1.35 }, { scale: 1, duration: 2.4, ease: 'power3.out' }, .2)
+      .fromTo('.detalle-b', { scale: 0 }, { scale: 1, duration: .9, stagger: .12, ease: 'back.out(1.6)', clearProps: 'transform' }, 1.2);
+    entraTexto(pasoTl, .95);
   }
   async function pasar(dir) {
+    if (cerrando) return;
     acabar();
     actual = (actual + dir + grupo.length) % grupo.length;
     const b = grupo[actual], sale = lam, entra = lamina(b);
@@ -218,27 +250,37 @@
     // Espera a que la foto esté lista, para que no entre en blanco
     await Promise.race([dImg.decode().catch(() => {}), new Promise((r) => setTimeout(r, 700))]);
     // Otro clic, o cerrar, mientras cargaba: manda el último
-    if (lam !== entra || !det.open) return;
+    if (lam !== entra || !det.open || cerrando) return;
     const viejas = $$('.detalle-lam', dFoto);
     viejas[viejas.length - 1].after(entra);
     const limpiar = () => viejas.forEach((l) => l.remove());
     if (quieto || !sale) { limpiar(); escribir(b); return; }
     gsap.fromTo($(dir > 0 ? '.detalle-sig svg' : '.detalle-ant svg'), { x: 0 }, { keyframes: [{ x: dir * 12, duration: .16, ease: 'power2.out' }, { x: 0, duration: .6, ease: 'elastic.out(1, .5)' }] });
     // La foto nueva empuja a la anterior; el texto sale hacia el mismo lado y entra por el otro
-    pasoTl = gsap.timeline({ defaults: { ease: 'power3.inOut', duration: .95 } })
+    pasoTl = gsap.timeline({ defaults: { ease: 'power3.inOut', duration: 1.35 } })
       .fromTo(entra, { xPercent: dir * 100 }, { xPercent: 0 }, 0)
       .fromTo(entra.firstChild, { xPercent: dir * -55, scale: 1.2 }, { xPercent: 0, scale: 1 }, 0)
       .to(viejas, { xPercent: dir * -45 }, 0)
-      .to(dTxt.children, { x: dir * -50, autoAlpha: 0, duration: .32, stagger: .025, ease: 'power2.in' }, 0)
+      .to(dTxt.children, { x: dir * -50, autoAlpha: 0, duration: .45, stagger: .04, ease: 'power2.in' }, 0)
       // El texto nuevo entra mientras la foto termina de llegar
-      .add(() => { escribir(b); textoTl = gsap.timeline(); entraTexto(textoTl, 0, dir * 60); }, .46)
-      .add(limpiar, .96);
+      .add(() => { escribir(b); textoTl = gsap.timeline(); entraTexto(textoTl, 0, dir * 60); }, .68)
+      .add(limpiar, 1.36);
   }
   $$('[data-detalle]').forEach((b) => b.addEventListener('click', () => abrirDetalle(b)));
   $$('[data-paso]').forEach((b) => b.addEventListener('click', () => pasar(+b.dataset.paso)));
-  $('.detalle-x').addEventListener('click', () => det.close());
-  det.addEventListener('click', (e) => { if (e.target === det) det.close(); });
-  det.addEventListener('close', () => { if (lenis) lenis.start(); });
+  $('.detalle-x').addEventListener('click', cerrarDetalle);
+  $('.detalle-velo').addEventListener('click', cerrarDetalle);
+  det.addEventListener('cancel', (e) => { e.preventDefault(); cerrarDetalle(); });
+  det.addEventListener('close', () => {
+    cerrando = false;
+    if (pasoTl) pasoTl.kill();
+    if (textoTl) textoTl.kill();
+    pasoTl = textoTl = null;
+    if (!quieto) gsap.set([dCaja, '.detalle-b', '.detalle-velo'], { clearProps: 'all' });
+    raiz.classList.remove('con-detalle');
+    colorear();
+    if (lenis) lenis.start();
+  });
   det.addEventListener('keydown', (e) => { if (/^Arrow(Left|Right)$/.test(e.key)) pasar(e.key === 'ArrowRight' ? 1 : -1); });
   const acercar = (e) => {
     const r = dFoto.getBoundingClientRect(), f = (v) => Math.max(0, Math.min(1, v)) * 100;
@@ -451,6 +493,7 @@
     const color = () => {
       const r = sec.getBoundingClientRect(), m = innerHeight / 2;
       if (r.top < m && r.bottom > m) {
+        raiz.classList.toggle('mani-negro', tl.time() > 1.9 && tl.time() < 15.6);
         tema('rojo');
         const t = tl.time(), oscuro = t > 1.7 && t < corte;
         raiz.classList.toggle('sobre-negro', oscuro);
@@ -459,7 +502,7 @@
     };
     tl.eventCallback('onUpdate', color);
     ScrollTrigger.create({ trigger: sec, start: 'top top', end: 'bottom bottom', scrub: .7, animation: tl });
-    ScrollTrigger.create({ trigger: sec, start: 'top 50%', end: 'bottom 50%', onToggle: (st) => { if (st.isActive && enCasa()) { rotular(''); color(); } else raiz.classList.remove('sobre-negro'); } });
+    ScrollTrigger.create({ trigger: sec, start: 'top 50%', end: 'bottom 50%', onToggle: (st) => { if (st.isActive && enCasa()) { rotular(''); color(); } else { raiz.classList.remove('sobre-negro', 'mani-negro'); colorear(); } } });
   }
 
   /* ---------- Promos: riel horizontal ---------- */
