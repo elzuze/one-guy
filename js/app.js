@@ -4,6 +4,8 @@
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
   const raiz = document.documentElement;
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Velocidad de las entradas: 1 es rápido, .5 es la mitad
+  const RITMO = .58;
   gsap.registerPlugin(ScrollTrigger);
   ScrollTrigger.config({ ignoreMobileResize: true });
 
@@ -45,7 +47,7 @@
   /* ---------- Scroll suave y navegación ---------- */
   let lenis = null;
   if (!quieto && window.Lenis) {
-    lenis = new Lenis({ lerp: .11 });
+    lenis = new Lenis({ lerp: .085 });
     lenis.on('scroll', ScrollTrigger.update);
     gsap.ticker.add((t) => lenis.raf(t * 1000));
     gsap.ticker.lagSmoothing(0);
@@ -152,74 +154,113 @@
     if (platos.some((s) => s.id === id)) ir(id, false); else if (!enCasa()) ir('ver', false);
   });
 
-  /* ---------- Queso derretido ---------- */
+  /* ---------- Detalle: la foto en grande, con zoom que sigue al cursor o al dedo ---------- */
+  const det = $('.detalle'), dFoto = $('.detalle-foto'), dImg = $('img', dFoto);
+  const tactil = matchMedia('(hover: none)').matches;
+  let grupo = [], actual = 0;
+  $('.detalle-pista').textContent = tactil ? 'Toca y arrastra para acercar' : 'Pasa el cursor para acercar';
+  function mostrar(i) {
+    actual = (i + grupo.length) % grupo.length;
+    const b = grupo[actual], caja = b.closest('li'), foto = $('img', b), precio = $('.odo', caja), picante = $('.aji', caja);
+    dFoto.classList.remove('cerca');
+    dImg.src = b.dataset.hd || foto.currentSrc || foto.src;
+    dImg.alt = foto.alt;
+    dFoto.style.setProperty('--zoom', b.dataset.hd ? 2.3 : b.closest('#salsas') ? 1.4 : 1.8);
+    $('#detalle-n').textContent = $('h3, h4', caja).textContent;
+    $('.detalle-d').textContent = ($(':scope > p', caja) || $('p', caja)).textContent;
+    $('.detalle-p').textContent = precio ? ($('.solo-lector', precio) || precio).textContent : '';
+    $('.detalle-aji').replaceChildren(...(picante ? [picante.cloneNode(true)] : []));
+    if (!quieto) gsap.fromTo([dImg.parentNode, ...$('.detalle-txt').children], { autoAlpha: 0 }, { autoAlpha: 1, duration: .7, stagger: .05, ease: 'power2.out' });
+  }
+  $$('[data-detalle]').forEach((b) => b.addEventListener('click', () => {
+    grupo = $$('[data-detalle]', b.closest('ul, ol'));
+    det.showModal();
+    mostrar(grupo.indexOf(b));
+    if (lenis) lenis.stop();
+  }));
+  $$('[data-paso]').forEach((b) => b.addEventListener('click', () => mostrar(actual + +b.dataset.paso)));
+  $('.detalle-x').addEventListener('click', () => det.close());
+  det.addEventListener('click', (e) => { if (e.target === det) det.close(); });
+  det.addEventListener('close', () => { if (lenis) lenis.start(); });
+  det.addEventListener('keydown', (e) => { if (/^Arrow(Left|Right)$/.test(e.key)) mostrar(actual + (e.key === 'ArrowRight' ? 1 : -1)); });
+  const acercar = (e) => {
+    const r = dFoto.getBoundingClientRect(), f = (v) => Math.max(0, Math.min(1, v)) * 100;
+    dImg.style.transformOrigin = `${f((e.clientX - r.left) / r.width)}% ${f((e.clientY - r.top) / r.height)}%`;
+    dFoto.classList.add('cerca');
+  };
+  dFoto.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons) acercar(e); });
+  dFoto.addEventListener('pointerdown', acercar);
+  ['pointerleave', 'pointerup', 'pointercancel'].forEach((t) => dFoto.addEventListener(t, (e) => {
+    if (t === 'pointerleave' || e.pointerType !== 'mouse') dFoto.classList.remove('cerca');
+  }));
+
+  /* ---------- Queso derretido (el dibujo está en queso.js) ---------- */
   const tls = new Map(), espera = new Set();
   let derritiendo = false, tapado = false;
-  const queso = $('.queso'), qA = $('.queso-a'), qB = $('.queso-b'), qC = $('.queso-c');
-  function gotas(w) {
-    const n = Math.max(5, Math.round(w / (w < 700 ? 74 : 128))), pts = [];
-    const az = gsap.utils.random;
-    for (let i = 0; i <= n * 2; i++) {
-      const punta = i % 2 === 1;
-      const x = i === 0 ? -20 : i === n * 2 ? w + 20 : (i + az(-.28, .28)) * w / (n * 2);
-      // Las puntas bajan primero y arrastran al resto
-      pts.push({ x, punta, d: punta ? az(0, .24) : az(.22, .38) });
-    }
-    return pts;
+  const queso = $('.queso'), pintarQueso = quieto ? null : window.Queso(queso);
+  const azar = gsap.utils.random;
+  function gotear(w) {
+    const n = Math.min(pintarQueso.max, Math.max(5, Math.round(w / 118)));
+    return Array.from({ length: n }, (_, i) => ({
+      x: (i + .5 + azar(-.34, .34)) * w / n,
+      r: azar(15, w < 700 ? 27 : 38),
+      largo: azar(.12, .46),
+      antes: azar(0, .2)
+    }));
   }
-  const borde = (pts, y) => pts.map((p, i) => {
-    if (!i) return `L${p.x} ${y(p)}`;
-    const a = pts[i - 1], dx = (p.x - a.x) * .72;
-    return `C${a.x + dx} ${y(a)} ${p.x - dx} ${y(p)} ${p.x} ${y(p)}`;
-  }).join('');
   function derretir(cambio, lento) {
-    if (quieto) { cambio(); return; }
+    if (!pintarQueso) { cambio(); return; }
     derritiendo = true;
     if (lenis) lenis.stop();
-    const w = innerWidth, h = innerHeight, k = lento ? 1 : .68, t = { v: 0 };
-    let pts = gotas(w);
-    // Se asoma apenas se aprieta, se estira lento y después cae de golpe
-    const baja = (p, v) => {
-      const u = Math.max(0, (v - p.d) / (1 - p.d));
-      return (.3 * u + .7 * Math.pow(u, 2.5)) * (h + 130) - 26;
-    };
-    const brillo = (y, dir) => pts.filter((p) => p.punta).map((p, i) => {
-      const largo = 26 + (i * 37) % 48, x = p.x - Math.min(16, w / pts.length * .22), b = y(p) + dir * 34;
-      return `M${x} ${b}V${b + dir * largo}`;
-    }).join('');
+    const w = innerWidth, h = innerHeight, k = lento ? 1 : .72, t = { v: 0 };
+    let g = gotear(w);
+    const cubico = (u) => u * u * (3 - 2 * u);
+    // Primero asoman las gotas y se estiran por su peso; la lámina baja detrás y las alcanza
     const cae = () => {
-      const y = (p) => baja(p, t.v), grueso = Math.min(1, t.v * 4) * 20;
-      qA.setAttribute('d', `M-20 -80${borde(pts, y)}L${w + 20} -80Z`);
-      qB.setAttribute('d', `M-20 -80${borde(pts, (p) => y(p) + grueso)}L${w + 20} -80Z`);
-      qC.setAttribute('d', brillo(y, -1));
+      const v = t.v, borde = -110 + (h + 260) * (.16 * cubico(Math.min(1, v * 2.2)) + .84 * Math.pow(v, 2.7));
+      pintarQueso({
+        borde, sentido: 1, flujo: borde * .8,
+        gotas: g.map((p) => {
+          const u = Math.max(0, (v - p.antes) / (1 - p.antes));
+          return { x: p.x, r: p.r, y: borde + h * p.largo * 1.25 * Math.sin(Math.min(1, u * 1.5) * Math.PI / 2) };
+        })
+      });
     };
+    // Al irse, deja hebras pegadas arriba que se adelgazan hasta soltarse
     const seVa = () => {
-      const y = (p) => baja(p, t.v) - 10;
-      qA.setAttribute('d', `M-20 ${h + 200}${borde(pts, y)}L${w + 20} ${h + 200}Z`);
-      qB.setAttribute('d', `M-20 ${h + 200}${borde(pts, (p) => y(p) - 20)}L${w + 20} ${h + 200}Z`);
-      qC.setAttribute('d', brillo(y, 1));
+      const v = t.v, borde = -70 + (h + 260) * (.22 * v + .78 * Math.pow(v, 2.1));
+      pintarQueso({
+        borde, sentido: -1, flujo: h + borde * .9,
+        gotas: g.map((p) => {
+          const u = Math.max(0, (v - .16 - p.antes) / .62);
+          return { x: p.x, r: p.r * Math.max(.12, 1 - v * .95), y: Math.min(borde, -90 + (borde + 90) * Math.pow(Math.min(1, u), 1.7)) };
+        })
+      });
     };
     cae();
     queso.classList.add('on');
     gsap.timeline({ onComplete: () => { queso.classList.remove('on'); derritiendo = false; } })
-      .to(t, { v: 1, duration: 1.9 * k, ease: 'none', onUpdate: cae })
+      .to(t, { v: 1, duration: 2.7 * k, ease: 'none', onUpdate: cae })
       .add(() => {
         tapado = true;
+        // El fondo cambia de golpe mientras el queso lo tapa
+        raiz.classList.add('sin-paso');
         cambio();
-        pts = gotas(w);
+        g = gotear(w);
         t.v = 0;
         seVa();
       })
-      .to({}, { duration: .12 })
-      .add(() => gsap.to(t, { v: 1, duration: 1.6 * k, ease: 'none', onUpdate: seVa }))
+      .to({}, { duration: .2 })
+      .add(() => gsap.to(t, { v: 1, duration: 2.5 * k, ease: 'none', onUpdate: seVa }))
       .add(() => {
         // Lo de abajo entra en escena recién cuando el queso empieza a soltarlo
         tapado = false;
-        espera.forEach((el) => tls.get(el).timeScale(1).play());
+        raiz.classList.remove('sin-paso');
+        espera.forEach((el) => tls.get(el).timeScale(RITMO).play());
         espera.clear();
         if (lenis) lenis.start();
-      }, `+=${.75 * k}`)
-      .to({}, { duration: .9 * k });
+      }, `+=${1.1 * k}`)
+      .to({}, { duration: 1.5 * k });
   }
 
   if (quieto) {
@@ -234,7 +275,6 @@
   $$('.odo').forEach(armarOdo);
 
   /* ---------- Aparecer y desaparecer ---------- */
-  const azar = gsap.utils.random;
   const subir = (el, tl) => tl.fromTo(el, { y: 60, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: .9, ease: 'expo.out' });
   const entradas = {
     titulo: (el, tl) => tl.fromTo($$('.w > span', el), { yPercent: 165, rotation: 5 }, { yPercent: 0, rotation: 0, duration: 1.2, stagger: .09, ease: 'expo.out' }),
@@ -247,7 +287,8 @@
     arte: (el, tl) => tl.fromTo($$('.p', el),
       { y: -140, scale: .4, rotation: (i) => (i % 2 ? 35 : -35), autoAlpha: 0 },
       { y: 0, scale: 1, rotation: 0, autoAlpha: 1, duration: 1.1, stagger: .13, ease: 'back.out(1.3)' }),
-    foto: (el, tl) => tl.fromTo($$('.cubre', el), { scale: 1.35, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 1.3, stagger: .09, ease: 'expo.out' }),
+    foto: (el, tl) => tl.fromTo($$('.cubre', el), { scale: 1.35, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 1.3, stagger: .09, ease: 'expo.out' })
+      .fromTo($$('.lupa-i', el), { autoAlpha: 0 }, { autoAlpha: 1, duration: .4, stagger: .09 }, .5),
     sello: (el, tl) => tl.fromTo(el.firstElementChild, { scale: 0, rotation: -90 }, { scale: 1, rotation: 0, duration: .8, delay: .35, ease: 'back.out(1.9)' }),
     icono: (el, tl) => tl
       .fromTo($$('path', el), { strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.3, stagger: .14, ease: 'power2.inOut' })
@@ -258,7 +299,7 @@
     if (tapado && e.isIntersecting) { espera.add(e.target); return; }
     espera.delete(e.target);
     // La salida va más rápida que la entrada
-    e.isIntersecting ? tl.timeScale(1).play() : tl.timeScale(2.6).reverse();
+    e.isIntersecting ? tl.timeScale(RITMO).play() : tl.timeScale(1.5).reverse();
   }), { rootMargin: '-6% 0px -10% 0px' });
 
   function observar() {
@@ -289,15 +330,15 @@
     gsap.set('.globo', { scale: 0, transformOrigin: '10% 110%' });
     gsap.set('.pin', { y: -260, autoAlpha: 0 });
     const entrada = gsap.timeline()
-      .fromTo('.hero .marca .w > span', { yPercent: 165 }, { yPercent: 0, duration: 1.4, stagger: .07, ease: 'expo.out' })
-      .to(est, { y: 0, duration: 1.8, ease: 'expo.out', onUpdate: pinta }, .25)
-      .to(est, { abre: conCursor ? .12 : 1, duration: 1.2, ease: 'expo.out', onUpdate: pinta }, 1);
+      .fromTo('.hero .marca .w > span', { yPercent: 165 }, { yPercent: 0, duration: 2.1, stagger: .12, ease: 'expo.out' })
+      .to(est, { y: 0, duration: 2.6, ease: 'expo.out', onUpdate: pinta }, .25)
+      .to(est, { abre: conCursor ? .12 : 1, duration: 2.2, ease: 'expo.out', onUpdate: pinta }, 1.5);
     // Con mouse, las fotos se abren al pasar por encima; en pantallas táctiles se abren solas
     if (conCursor) {
       const mazo = $('.mazo');
       const abrirMazo = (v, d) => { entrada.progress(1); gsap.to(est, { abre: v, duration: d, ease: 'expo.out', overwrite: 'auto', onUpdate: pinta }); };
-      mazo.addEventListener('pointerenter', () => abrirMazo(1, 1.1));
-      mazo.addEventListener('pointerleave', () => abrirMazo(.12, .8));
+      mazo.addEventListener('pointerenter', () => abrirMazo(1, 2));
+      mazo.addEventListener('pointerleave', () => abrirMazo(.12, 1.5));
     }
     gsap.timeline({ scrollTrigger: { trigger: '.mapa', start: 'top 75%', toggleActions: 'play none none reverse' } })
       .to('.pin', { y: 0, autoAlpha: 1, duration: .9, ease: 'bounce.out' }, .3)
@@ -356,12 +397,12 @@
   function promos() {
     const sec = $('.promos'), riel = $('.riel');
     const largo = () => Math.max(0, riel.scrollWidth - innerWidth);
-    const medir = () => { sec.style.height = innerHeight + largo() + 'px'; };
+    const medir = () => { sec.style.height = innerHeight + largo() * 1.7 + 'px'; };
     medir();
     ScrollTrigger.addEventListener('refreshInit', medir);
     gsap.to(riel, {
       x: () => -largo(), ease: 'none',
-      scrollTrigger: { trigger: sec, start: 'top top', end: 'bottom bottom', scrub: .5, invalidateOnRefresh: true }
+      scrollTrigger: { trigger: sec, start: 'top top', end: 'bottom bottom', scrub: 1, invalidateOnRefresh: true }
     });
   }
 
