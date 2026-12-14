@@ -135,7 +135,7 @@ html.sobre-negro { --dot: var(--rojo); --dot-ic: var(--negro); }
 .manifiesto { height: 900vh; }
 .mani-pin { position: sticky; top: 0; height: 100svh; overflow: hidden; }
 .mani-cuadro { position: absolute; inset: 0; background: var(--negro); }
-.mani-salsa { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mani-salsa { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(calc(1 + var(--x, 0) * var(--estira, 0))); }
 .mani-salsa path { fill: none; stroke: var(--rojo); stroke-linecap: round; stroke-linejoin: round; stroke-width: calc(var(--paso) * var(--g, .5)); stroke-dasharray: 1000 2000; stroke-dashoffset: 1000; }
 .mani-t { position: absolute; left: var(--margen); bottom: 14vh; font: 900 clamp(50px, 16.4vw, 290px)/.76 var(--font-titulo); text-transform: uppercase; color: var(--blanco); }
 .mani-2 { color: var(--negro); }

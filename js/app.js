@@ -411,12 +411,14 @@
   /* ---------- Manifiesto: cuadro que crece, palabras y chorro de salsa ---------- */
   function manifiesto() {
     const w1 = $$('.mani-1 .w > span'), w2 = $$('.mani-2 .w > span'), s = $('.mani-salsa path'), sec = $('.manifiesto');
-    let paso = 0;
+    const ENTRA = 3.4, DURA = 11.2;
+    let paso = 0, corte = 0;
     // El recorrido se calcula a la medida de la pantalla: filas unidas por curvas, sin puntas
     const trazar = () => {
-      const w = innerWidth, h = $('.mani-pin').offsetHeight, n = 5;
+      const pin = $('.mani-pin'), w = pin.clientWidth, h = pin.offsetHeight, n = w < 700 ? 9 : 5;
       paso = h / n;
-      const r = paso / 2, a = r * 1.1, b = w - r * 1.1;
+      // Las curvas caben enteras, con aire hasta el borde de la pantalla
+      const r = paso / 2, a = r * 1.5 + Math.min(28, w * .04), b = w - a;
       let d = `M${-paso} ${r} H${b}`;
       for (let i = 1; i < n; i++) {
         const y = r + i * paso, der = i % 2;
@@ -424,30 +426,36 @@
       }
       s.setAttribute('d', d);
       s.style.setProperty('--paso', paso + 'px');
+      // Cuánto hay que estirar el dibujo para que las curvas salgan de la pantalla
+      s.parentNode.style.setProperty('--estira', w / (w - 2 * a) * 1.04 - 1);
+      // Momento en que la última fila pasa bajo el botón del menú
+      corte = ENTRA + DURA * (1 - (w + paso - a) / s.getTotalLength());
     };
     trazar();
     ScrollTrigger.addEventListener('refreshInit', trazar);
 
-    const FIN = 17;
+    const FIN = 16.5;
     gsap.set(w2, { yPercent: 165, rotation: 5 });
     const tl = gsap.timeline({ defaults: { ease: 'none' } })
       .fromTo('.mani-cuadro', { scale: 0, borderRadius: 60 }, { scale: 1, borderRadius: 0, duration: 2, ease: 'sine.inOut' }, 0)
       .fromTo(w1, { yPercent: 165, rotation: 5 }, { yPercent: 0, rotation: 0, duration: 1.2, stagger: .3, ease: 'power2.out' }, 1.3)
       .to(w1, { yPercent: -175, duration: 1.2, stagger: .25, ease: 'sine.in' }, 4.3)
       // La salsa entra mientras las palabras se van, avanza lento y parejo, y recién al final se ensancha
-      .fromTo(s, { strokeDashoffset: 1000 }, { strokeDashoffset: 0, duration: 11.4 }, 3.4)
-      .fromTo(s, { '--g': .5 }, { '--g': 1.08, duration: 2.8, ease: 'sine.inOut', immediateRender: false }, 13.8)
-      .to('.mani-cuadro', { backgroundColor: '#e1141c', duration: 1 }, 15.7)
+      .fromTo(s, { strokeDashoffset: 1000 }, { strokeDashoffset: 0, duration: DURA }, ENTRA)
+      // Al cerrar, las curvas salen por los lados y las franjas negras se adelgazan parejas hasta juntarse
+      .fromTo('.mani-salsa', { '--x': 0 }, { '--x': 1, duration: 1.5, ease: 'sine.inOut' }, 14.4)
+      .fromTo(s, { '--g': .5 }, { '--g': 1.06, duration: 2, ease: 'sine.inOut' }, 14.5)
+      .to('.mani-cuadro', { backgroundColor: '#e1141c', duration: .1 }, 16.5)
       .to(w2, { yPercent: 0, rotation: 0, duration: 1.4, stagger: .35, ease: 'power2.out' }, FIN)
       .to({}, { duration: 1.6 });
     const color = () => {
       const r = sec.getBoundingClientRect(), m = innerHeight / 2;
       if (r.top < m && r.bottom > m) {
         tema('rojo');
-        const t = tl.time(), oscuro = t > 1.7 && t < 13.6;
+        const t = tl.time(), oscuro = t > 1.7 && t < corte;
         raiz.classList.toggle('sobre-negro', oscuro);
       }
-      gsap.set('.mani-salsa, .mani-cuadro', { autoAlpha: tl.time() > FIN + .4 ? 0 : 1 });
+      gsap.set('.mani-salsa, .mani-cuadro', { autoAlpha: tl.time() > FIN + .15 ? 0 : 1 });
     };
     tl.eventCallback('onUpdate', color);
     ScrollTrigger.create({ trigger: sec, start: 'top top', end: 'bottom bottom', scrub: .7, animation: tl });
